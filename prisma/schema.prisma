@@ -67,6 +67,7 @@ model Activity {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   project   Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   task      Task? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  notifications Notification[]
 
   @@index([workspaceId, createdAt(sort: Desc)])
   @@index([projectId, createdAt(sort: Desc)])
@@ -116,4 +117,16 @@ model Task {
   @@index([assigneeId])
   @@index([reviewerId])
   @@index([dueDate])
+}
+
+model Notification {
+  id         String    @id @default(cuid())
+  userId     String // Clerk user id (recipient)
+  activityId String
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
 }
