@@ -26,14 +26,16 @@ import { GripVertical } from "lucide-react";
 import { toast } from "sonner";
 import { STATUSES, STATUS_LABEL, type Status } from "@/lib/constants";
 import { positionBetween, sortByPosition } from "@/lib/position";
-import type { TaskDTO } from "@/lib/types";
+import type { Member, TaskDTO } from "@/lib/types";
+import { Avatar } from "@/components/ui/avatar";
 import { cn, formatDue, isOverdue } from "@/lib/utils";
 import { PriorityBadge } from "@/components/ui/priority-badge";
 import { useUI } from "@/stores/ui.store";
 
-type Items = Record<Status, string[]>; // column -> ordered task ids
 
-const COL = "col:"; // droppable ids for the columns themselves
+type Items = Record<Status, string[]>;
+
+const COL = "col:";
 const isColumn = (id: string) => id.startsWith(COL);
 
 function group(tasks: TaskDTO[]): Items {
@@ -49,39 +51,52 @@ function findContainer(items: Items, id: string): Status | undefined {
 
 export type MoveInput = { id: string; status: Status; position: string };
 
+type CardCtx = {
+    memberById: Map<string, Member>;
+    readOnly: boolean;
+    canTake: boolean;
+    onAssignMe: (taskId: string) => void;
+};
+
 export function Board({
     allTasks,
     visibleTasks,
+    members,
     readOnly,
+    canTake,
     onMove,
+    onAssignMe,
 }: {
     allTasks: TaskDTO[];
     visibleTasks: TaskDTO[];
+    members: Member[];
     readOnly: boolean;
+    canTake: boolean;
     onMove: (m: MoveInput) => void;
+    onAssignMe: (taskId: string) => void;
 }) {
-    const byId = useMemo(() => new Map(allTasks.map((t) => [t.id, t])), [allTasks]);
-    const base = useMemo(() => group(visibleTasks), [visibleTasks]);
 
-    // While dragging we rearrange a local copy. Nothing is saved until the drop.
+    const byId = useMemo(() => new Map(allTasks.map((t) => [t.id, t])), [allTasks]);
+    const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
+    const base = useMemo(() => group(visibleTasks), [visibleTasks]);
+    const cardCtx: CardCtx = { memberById, readOnly, canTake, onAssignMe };
+
     const [draft, setDraft] = useState<Items | null>(null);
     const [activeId, setActiveId] = useState<string | null>(null);
     const items = draft ?? base;
     const activeTask = activeId ? byId.get(activeId) : undefined;
 
     const sensors = useSensors(
-        // 6px threshold so a plain click isn't mistaken for a drag
         useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
     );
-    const noSensors = useSensors(); // viewers can look but not drag
+    const noSensors = useSensors();
 
     function onDragStart(e: DragStartEvent) {
         setActiveId(String(e.active.id));
         setDraft(base);
     }
 
-    // Fires as the card crosses into another column: move it in the draft.
     function onDragOver({ active, over }: DragOverEvent) {
         if (!over) return;
         const activeKey = String(active.id);
@@ -107,13 +122,11 @@ export function Board({
         });
     }
 
-    // The drop: work out the final column + index, then save ONE position.
     function onDragEnd({ active, over }: DragEndEvent) {
         const id = String(active.id);
         let cur = draft ?? base;
         const status = findContainer(cur, id);
 
-        // reorder within the same column
         if (status && over && !isColumn(String(over.id)) && String(over.id) !== id) {
             const overStatus = findContainer(cur, String(over.id));
             if (overStatus === status) {
@@ -137,7 +150,6 @@ export function Board({
         const unchanged = original.status === status && base[status].indexOf(id) === index;
         if (unchanged) return;
 
-        // The new key goes strictly between the two neighbours' keys.
         const prevPos = index > 0 ? (byId.get(column[index - 1])?.position ?? null) : null;
         const nextPos =
             index < column.length - 1 ? (byId.get(column[index + 1])?.position ?? null) : null;
@@ -180,10 +192,10 @@ export function Board({
         >
             <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] items-start gap-4">
                 {STATUSES.map((s) => (
-                    <Column key={s} status={s} ids={items[s]} byId={byId} readOnly={readOnly} />
+                    <Column key={s} status={s} ids={items[s]} byId={byId} ctx={cardCtx} />
                 ))}
             </div>
-            <DragOverlay>{activeTask ? <TaskCard task={activeTask} overlay /> : null}</DragOverlay>
+            <DragOverlay>{activeTask ? <TaskCard task={activeTask} ctx={cardCtx} overlay /> : null}</DragOverlay>
         </DndContext>
     );
 }
@@ -192,14 +204,13 @@ function Column({
     status,
     ids,
     byId,
-    readOnly,
+    ctx,
 }: {
     status: Status;
     ids: string[];
     byId: Map<string, TaskDTO>;
-    readOnly: boolean;
+    ctx: CardCtx;
 }) {
-    // Droppable so you can drop into an EMPTY column
     const { setNodeRef, isOver } = useDroppable({ id: `${COL}${status}` });
     return (
         <section aria-label={STATUS_LABEL[status]} className="flex min-w-0 flex-col gap-2.5">
@@ -216,12 +227,12 @@ function Column({
                 >
                     {ids.length === 0 && (
                         <li className="rounded-lg border border-dashed border-line p-4 text-center text-xs text-muted">
-                            {readOnly ? "Nothing here." : "Nothing here. Drag a task in, or use New task."}
+                            {ctx.readOnly ? "Nothing here." : "Nothing here. Drag a task in, or press C to add one."}
                         </li>
                     )}
                     {ids.map((id) => {
                         const t = byId.get(id);
-                        return t ? <SortableCard key={id} task={t} readOnly={readOnly} /> : null;
+                        return t ? <SortableCard key={id} task={t} ctx={ctx} /> : null;
                     })}
                 </ul>
             </SortableContext>
@@ -229,9 +240,10 @@ function Column({
     );
 }
 
-function SortableCard({ task, readOnly }: { task: TaskDTO; readOnly: boolean }) {
+
+function SortableCard({ task, ctx }: { task: TaskDTO; ctx: CardCtx }) {
     const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-        useSortable({ id: task.id, disabled: readOnly });
+        useSortable({ id: task.id, disabled: ctx.readOnly });
     return (
         <li
             ref={setNodeRef}
@@ -240,9 +252,9 @@ function SortableCard({ task, readOnly }: { task: TaskDTO; readOnly: boolean }) 
         >
             <TaskCard
                 task={task}
+                ctx={ctx}
                 handle={
-                    readOnly ? null : (
-                        // A dedicated handle, so clicking the title is never a drag
+                    ctx.readOnly ? null : (
                         <button
                             ref={setActivatorNodeRef}
                             type="button"
@@ -259,29 +271,39 @@ function SortableCard({ task, readOnly }: { task: TaskDTO; readOnly: boolean }) 
         </li>
     );
 }
-
 function TaskCard({
     task,
+    ctx,
     handle,
     overlay,
 }: {
     task: TaskDTO;
+    ctx: CardCtx;
     handle?: React.ReactNode;
     overlay?: boolean;
 }) {
     const selectTask = useUI((s) => s.selectTask);
     const overdue = isOverdue(task.dueDate, task.status);
+    const assignee = task.assigneeId ? ctx.memberById.get(task.assigneeId) : undefined;
+    const reviewer = task.reviewerId ? ctx.memberById.get(task.reviewerId) : undefined;
+    const unassignedOpen = !task.assigneeId && task.status !== "DONE";
 
     return (
         <div
             className={cn(
-                "flex flex-col gap-2 rounded-xl border border-line bg-surface p-3",
+                "flex flex-col gap-2 rounded-xl border bg-surface p-3",
+                unassignedOpen ? "border-amber-400/70" : "border-line",
                 overlay && "rotate-1 border-accent shadow-xl",
             )}
         >
             <div className="flex items-center gap-1">
                 {handle}
                 <span className="text-xs text-muted">{task.key}</span>
+                {unassignedOpen && (
+                    <span className="ml-auto rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                        Unassigned
+                    </span>
+                )}
             </div>
             <button
                 type="button"
@@ -300,7 +322,25 @@ function TaskCard({
                         {formatDue(task.dueDate)}
                     </span>
                 )}
+                <span className="ml-auto flex items-center gap-1">
+                    {reviewer && (
+                        <span className="flex items-center" title={`Reviewer: ${reviewer.name}`}>
+                            <span className="sr-only">Reviewer {reviewer.name}</span>
+                            <Avatar member={reviewer} size={20} className="ring-2 ring-amber-400/70" />
+                        </span>
+                    )}
+                    <Avatar member={assignee} />
+                </span>
             </div>
+            {unassignedOpen && ctx.canTake && !overlay && (
+                <button
+                    type="button"
+                    onClick={() => ctx.onAssignMe(task.id)}
+                    className="min-h-9 rounded-lg border border-line text-xs font-semibold hover:bg-accent-soft"
+                >
+                    Assign to me
+                </button>
+            )}
         </div>
     );
 }

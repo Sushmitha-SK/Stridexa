@@ -4,17 +4,23 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL } from "@/lib/constants";
+import type { Member } from "@/lib/types";
+import { workloadOption } from "@/lib/workload";
 
 export function NewTaskDialog({
     open,
     onClose,
     pending,
     onCreate,
+    assignable,
+    workload,
 }: {
     open: boolean;
     onClose: () => void;
     pending: boolean;
     onCreate: (v: Record<string, FormDataEntryValue | null>) => void;
+    assignable: Member[];
+    workload: Record<string, number>;
 }) {
     return (
         <Modal open={open} onClose={onClose} title="New task">
@@ -29,6 +35,7 @@ export function NewTaskDialog({
                         status: f.get("status"),
                         priority: f.get("priority"),
                         dueDate: f.get("dueDate") || null,
+                        assigneeId: f.get("assigneeId") || null,
                     });
                 }}
             >
@@ -62,7 +69,18 @@ export function NewTaskDialog({
                             ))}
                         </Select>
                     </Label>
-                    <Label className="sm:col-span-2">
+                    <Label>
+                        Assignee
+                        <Select name="assigneeId" defaultValue="">
+                            <option value="">Unassigned</option>
+                            {assignable.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                    {workloadOption(m.name, workload[m.id] ?? 0)}
+                                </option>
+                            ))}
+                        </Select>
+                    </Label>
+                    <Label>
                         Due date
                         <Input name="dueDate" type="date" />
                     </Label>
