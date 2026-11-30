@@ -29,6 +29,8 @@ enum ActivityType {
   TASK_DELETED
   COMMENT_ADDED
   PROJECT_CREATED
+  TASK_REVIEW_REQUESTED
+  PROJECT_ARCHIVED
 }
 
 model Project {
@@ -99,8 +101,9 @@ model Task {
   // IMPORTANT: sort by this in JavaScript (plain string comparison), not with
   // orderBy in SQL. Postgres collations can order base62 keys incorrectly.
   position    String
-  assigneeId  String? // Clerk user id (wired up in Sprint 4)
+  assigneeId  String? // Clerk user id: who does the work (one owner)
   createdById String // Clerk user id: the reporter
+  reviewerId  String? // Clerk user id: who checks it
   dueDate     DateTime?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
@@ -111,5 +114,6 @@ model Task {
   @@unique([projectId, number])
   @@index([projectId, status])
   @@index([assigneeId])
+  @@index([reviewerId])
   @@index([dueDate])
 }
