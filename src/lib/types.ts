@@ -8,14 +8,15 @@ export type TaskDTO = {
     id: string;
     projectId: string;
     number: number;
-    key: string; 
+    key: string;
     title: string;
     description: string | null;
     status: Status;
     priority: Priority;
     position: string;
     assigneeId: string | null;
+    reviewerId: string | null;
     createdById: string;
-    dueDate: string | null; 
-    createdAt: string; 
+    dueDate: string | null;
+    createdAt: string;
 };
