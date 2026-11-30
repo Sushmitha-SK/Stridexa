@@ -19,6 +19,7 @@ model Workspace {
 
   projects   Project[]
   activities Activity[]
+  labels Label[]
 }
 
 enum ActivityType {
@@ -111,6 +112,8 @@ model Task {
 
   project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   activities Activity[]
+  labels TaskLabel[]
+  comments Comment[]
 
   @@unique([projectId, number])
   @@index([projectId, status])
@@ -129,4 +132,40 @@ model Notification {
   activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt, createdAt(sort: Desc)])
+}
+
+model Label {
+  id          String @id @default(cuid())
+  workspaceId String
+  name        String
+  color       String // a token name from LABEL_COLORS, not a raw colour
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tasks     TaskLabel[]
+
+  @@unique([workspaceId, name])
+}
+
+model TaskLabel {
+  taskId  String
+  labelId String
+
+  task  Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, labelId]) // composite key: a task can't have the same label twice
+}
+
+model Comment {
+  id        String    @id @default(cuid())
+  taskId    String
+  authorId  String // Clerk user id
+  body      String
+  editedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
 }
