@@ -8,17 +8,27 @@ import { canSetReviewer, type Role } from "@/lib/permissions";
 import type { Member, TaskDTO } from "@/lib/types";
 import { workloadOption, workloadWarning } from "@/lib/workload";
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Timeline } from "@/features/activity/timeline";
+import { LabelsSection } from "@/features/labels/labels-section";
+import { unwrap } from "@/lib/unwrap";
+import type { LabelDTO } from "@/lib/types";
+import { CommentsSection } from "./comments-section";
+import { getTaskDetail } from "./actions";
+
 type Props = {
     task: TaskDTO | undefined;
     members: Member[];
     assignable: Member[];
     workload: Record<string, number>;
+    labels: LabelDTO[];
     role: Role;
     currentUserId: string;
     canDelete: boolean;
     onClose: () => void;
     onUpdate: (id: string, patch: Record<string, unknown>) => void;
     onDelete: (id: string) => void;
+    onLabels: (taskId: string, labelIds: string[]) => void;
 };
 
 export function TaskPanel(props: Props) {
@@ -29,18 +39,25 @@ export function TaskPanel(props: Props) {
     );
 }
 
+
 function PanelBody({
     task,
     members,
     assignable,
     workload,
+    labels,
     role,
     currentUserId,
     canDelete,
     onClose,
     onUpdate,
     onDelete,
+    onLabels,
 }: Props & { task: TaskDTO }) {
+    const qc = useQueryClient();
+    const detailKey = ["task-detail", task.id];
+    const detail = useQuery({ queryKey: detailKey, queryFn: () => unwrap(getTaskDetail(task.id)) });
+
     const memberById = new Map(members.map((m) => [m.id, m]));
     const readOnly = role === "viewer";
     const moderator = role === "admin" || role === "lead";
@@ -173,7 +190,22 @@ function PanelBody({
                         Members can take a task for themselves. A project lead assigns work to other people.
                     </p>
                 )}
+                <LabelsSection task={task} labels={labels} onLabels={onLabels} />
             </fieldset>
+
+            <CommentsSection
+                taskId={task.id}
+                comments={detail.data?.comments}
+                members={members}
+                role={role}
+                currentUserId={currentUserId}
+                onChanged={() => qc.invalidateQueries({ queryKey: detailKey })}
+            />
+
+            <section aria-label="Activity" className="flex flex-col gap-3">
+                <h3 className="text-sm font-semibold">Activity</h3>
+                <Timeline items={detail.data?.activity ?? []} members={members} />
+            </section>
 
             {canDelete && (
                 <Button

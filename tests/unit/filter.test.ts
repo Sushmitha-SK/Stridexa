@@ -52,7 +52,9 @@ describe("filterTasks", () => {
         expect(filterTasks(tasks, { ...all, assignee: "u1" }).map((t) => t.id)).toEqual(["1"]);
     });
     it("combines filters with AND", () => {
-        expect(filterTasks(tasks, { search: "pricing", priority: "URGENT", assignee: "ALL" })).toHaveLength(0);
+        expect(
+            filterTasks(tasks, { search: "pricing", priority: "URGENT", assignee: "ALL", label: "ALL" }),
+        ).toHaveLength(0);
     });
 
 });

@@ -24,9 +24,9 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
 import { toast } from "sonner";
-import { STATUSES, STATUS_LABEL, type Status } from "@/lib/constants";
+import { LABEL_CLASS, STATUSES, STATUS_LABEL, type Status } from "@/lib/constants";
 import { positionBetween, sortByPosition } from "@/lib/position";
-import type { Member, TaskDTO } from "@/lib/types";
+import type { LabelDTO, Member, TaskDTO } from "@/lib/types";
 import { Avatar } from "@/components/ui/avatar";
 import { cn, formatDue, isOverdue } from "@/lib/utils";
 import { PriorityBadge } from "@/components/ui/priority-badge";
@@ -56,6 +56,7 @@ type CardCtx = {
     readOnly: boolean;
     canTake: boolean;
     onAssignMe: (taskId: string) => void;
+    labelById: Map<string, LabelDTO>;
 };
 
 export function Board({
@@ -66,6 +67,8 @@ export function Board({
     canTake,
     onMove,
     onAssignMe,
+    labels,
+
 }: {
     allTasks: TaskDTO[];
     visibleTasks: TaskDTO[];
@@ -74,12 +77,14 @@ export function Board({
     canTake: boolean;
     onMove: (m: MoveInput) => void;
     onAssignMe: (taskId: string) => void;
+    labels: LabelDTO[];
 }) {
 
     const byId = useMemo(() => new Map(allTasks.map((t) => [t.id, t])), [allTasks]);
     const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
     const base = useMemo(() => group(visibleTasks), [visibleTasks]);
-    const cardCtx: CardCtx = { memberById, readOnly, canTake, onAssignMe };
+    const labelById = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
+    const cardCtx: CardCtx = { memberById, labelById, readOnly, canTake, onAssignMe };
 
     const [draft, setDraft] = useState<Items | null>(null);
     const [activeId, setActiveId] = useState<string | null>(null);
@@ -287,6 +292,7 @@ function TaskCard({
     const assignee = task.assigneeId ? ctx.memberById.get(task.assigneeId) : undefined;
     const reviewer = task.reviewerId ? ctx.memberById.get(task.reviewerId) : undefined;
     const unassignedOpen = !task.assigneeId && task.status !== "DONE";
+    const labels = task.labelIds.flatMap((id) => ctx.labelById.get(id) ?? []);
 
     return (
         <div
@@ -312,6 +318,16 @@ function TaskCard({
             >
                 {task.title}
             </button>
+            {labels.length > 0 && (
+                <ul className="flex flex-wrap gap-1" aria-label="Labels">
+                    {labels.slice(0, 3).map((l) => (
+                        <li key={l.id} className={cn("rounded-md px-1.5 py-0.5 text-xs font-semibold", LABEL_CLASS[l.color])}>
+                            {l.name}
+                        </li>
+                    ))}
+                    {labels.length > 3 && <li className="text-xs text-muted">+{labels.length - 3}</li>}
+                </ul>
+            )}
             <div className="flex items-center gap-2">
                 <PriorityBadge priority={task.priority} />
                 {task.dueDate && (

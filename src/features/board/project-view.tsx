@@ -20,12 +20,13 @@ import { TaskPanel } from "@/features/tasks/task-panel";
 import { PRIORITIES, PRIORITY_LABEL, type Priority } from "@/lib/constants";
 import { filterTasks } from "@/lib/filter";
 import { assignableMembers, can, type Role } from "@/lib/permissions";
-import type { Member, TaskDTO } from "@/lib/types";
+import type { Member, TaskDTO, LabelDTO } from "@/lib/types";
 import { unwrap } from "@/lib/unwrap";
 import { cn } from "@/lib/utils";
 import { useUI } from "@/stores/ui.store";
 import { Board, type MoveInput } from "./board";
 import { ListView } from "./list-view";
+import { listLabels, setTaskLabels } from "@/features/labels/actions";
 
 function isTyping(t: EventTarget | null) {
     const el = t as HTMLElement | null;
@@ -40,6 +41,7 @@ export function ProjectView({
     members,
     initialTasks,
     initialWorkload,
+    initialLabels
 }: {
     projectKey: string;
     projectName: string;
@@ -48,6 +50,7 @@ export function ProjectView({
     members: Member[];
     initialTasks: TaskDTO[];
     initialWorkload: Record<string, number>;
+    initialLabels: LabelDTO[];
 }) {
     const qc = useQueryClient();
     const router = useRouter();
@@ -68,6 +71,14 @@ export function ProjectView({
         initialData: initialWorkload,
         refetchInterval: 30_000,
     });
+
+    const { data: labels = initialLabels } = useQuery({
+        queryKey: ["labels"],
+        queryFn: () => unwrap(listLabels()),
+        initialData: initialLabels,
+    });
+
+
     const refreshWorkload = () => qc.invalidateQueries({ queryKey: ["workload"] });
 
     useEffect(() => {
@@ -76,8 +87,14 @@ export function ProjectView({
     }, [projectKey]);
 
     const visible = useMemo(
-        () => filterTasks(tasks, { search: ui.search, priority: ui.priority, assignee: ui.assignee }),
-        [tasks, ui.search, ui.priority, ui.assignee],
+        () =>
+            filterTasks(tasks, {
+                search: ui.search,
+                priority: ui.priority,
+                assignee: ui.assignee,
+                label: ui.label,
+            }),
+        [tasks, ui.search, ui.priority, ui.assignee, ui.label],
     );
     const filtered = visible.length !== tasks.length;
     const done = tasks.filter((t) => t.status === "DONE").length;
@@ -149,6 +166,24 @@ export function ProjectView({
         },
         onError: (e: Error) => toast.error(e.message),
     });
+
+    const setLabels = useMutation({
+        mutationFn: (v: { taskId: string; labelIds: string[] }) => unwrap(setTaskLabels(v)),
+        onSettled: () => qc.invalidateQueries({ queryKey: key }),
+    });
+
+    function handleLabels(taskId: string, labelIds: string[]) {
+        const prev = patchCache(taskId, { labelIds });
+        setLabels.mutate(
+            { taskId, labelIds },
+            {
+                onError: (e: Error) => {
+                    qc.setQueryData(key, prev);
+                    toast.error(e.message);
+                },
+            },
+        );
+    }
 
     const remove = useMutation({
         mutationFn: (id: string) => unwrap(deleteTask(id)),
@@ -300,6 +335,16 @@ export function ProjectView({
                         </option>
                     ))}
                 </Select>
+                {labels.length > 0 && (
+                    <Select aria-label="Filter by label" value={ui.label} onChange={(e) => ui.setLabel(e.target.value)} className="w-auto">
+                        <option value="ALL">All labels</option>
+                        {labels.map((l) => (
+                            <option key={l.id} value={l.id}>
+                                {l.name}
+                            </option>
+                        ))}
+                    </Select>
+                )}
                 <Button
                     aria-pressed={ui.assignee === "NONE"}
                     onClick={() => ui.setAssignee(ui.assignee === "NONE" ? "ALL" : "NONE")}
@@ -337,6 +382,7 @@ export function ProjectView({
                     canTake={!readOnly}
                     onMove={handleMove}
                     onAssignMe={(id) => handleUpdate(id, { assigneeId: currentUserId })}
+                    labels={labels}
                 />
             ) : (
                 <ListView tasks={visible} members={members} />
@@ -361,6 +407,8 @@ export function ProjectView({
                 onClose={() => ui.selectTask(null)}
                 onUpdate={handleUpdate}
                 onDelete={(id) => remove.mutate(id)}
+                labels={labels}
+                onLabels={handleLabels}
             />
         </main>
     );

@@ -40,3 +40,8 @@ export const updateTaskSchema = z.object({
 });
 
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+
+const commentBody = z.string().trim().min(1, "Write a comment first").max(2000);
+
+export const commentSchema = z.object({ taskId: z.string().min(1), body: commentBody });
+export const editCommentSchema = z.object({ id: z.string().min(1), body: commentBody });

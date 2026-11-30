@@ -1,8 +1,8 @@
 import "server-only";
 import { db } from "./db";
-import { toActivityDTO, toTaskDTO, type TaskRow } from "./mappers";
+import { toActivityDTO, toLabelDTO, toTaskDTO, type TaskRow } from "./mappers";
 import { sortByPosition } from "./position";
-import type { TaskDTO } from "./types";
+import type { LabelDTO, TaskDTO } from "./types";
 
 export async function getProjects(workspaceId: string) {
     const projects = await db.project.findMany({
@@ -30,7 +30,7 @@ export async function getProjectByKey(workspaceId: string, key: string) {
 }
 
 export async function getProjectTasks(projectId: string, projectKey: string): Promise<TaskDTO[]> {
-    const rows = await db.task.findMany({ where: { projectId } });
+    const rows = await db.task.findMany({ where: { projectId }, include: { labels: { select: { labelId: true } } } });
     return sortByPosition(rows.map((t: TaskRow): TaskDTO => toTaskDTO(t, projectKey)));
 }
 
@@ -63,4 +63,9 @@ export async function getNotifications(userId: string) {
 
 export async function countUnread(userId: string) {
     return db.notification.count({ where: { userId, readAt: null } });
+}
+
+export async function getLabels(workspaceId: string): Promise<LabelDTO[]> {
+    const rows = await db.label.findMany({ where: { workspaceId }, orderBy: { name: "asc" } });
+    return rows.map(toLabelDTO);
 }
