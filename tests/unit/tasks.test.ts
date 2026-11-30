@@ -29,6 +29,7 @@ describe("toTaskDTO", () => {
     const row = {
         id: "t1", projectId: "p1", number: 7, title: "x", description: null,
         status: "TODO", priority: "HIGH", position: "a0", assigneeId: null,
+        reviewerId: null,
         createdById: "u1", dueDate: new Date("2026-12-01T12:00:00.000Z"),
         createdAt: new Date("2026-11-27T00:00:00.000Z"),
     };
@@ -70,5 +71,20 @@ describe("updateTaskSchema", () => {
     });
     it("requires an id", () => {
         expect(updateTaskSchema.safeParse({ title: "x" }).success).toBe(false);
+    });
+});
+
+describe("assignment fields", () => {
+    const base2 = { projectKey: "WEB", title: "x", status: "TODO", priority: "NONE" };
+    it("accepts an assignee and reviewer id, or null", () => {
+        expect(createTaskSchema.safeParse({ ...base2, assigneeId: "user_1", reviewerId: "user_2" }).success).toBe(true);
+        expect(createTaskSchema.safeParse({ ...base2, assigneeId: null, reviewerId: null }).success).toBe(true);
+    });
+    it("rejects an empty-string id", () => {
+        expect(createTaskSchema.safeParse({ ...base2, assigneeId: "" }).success).toBe(false);
+    });
+    it("allows partial updates of assignee or reviewer", () => {
+        expect(updateTaskSchema.safeParse({ id: "t1", assigneeId: null }).success).toBe(true);
+        expect(updateTaskSchema.safeParse({ id: "t1", reviewerId: "user_2" }).success).toBe(true);
     });
 });
