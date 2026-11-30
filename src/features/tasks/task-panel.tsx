@@ -4,16 +4,31 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL } from "@/lib/constants";
-import type { Role } from "@/lib/permissions";
-import type { TaskDTO } from "@/lib/types";
+import { canSetReviewer, type Role } from "@/lib/permissions";
+import type { Member, TaskDTO } from "@/lib/types";
+import { workloadOption, workloadWarning } from "@/lib/workload";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Timeline } from "@/features/activity/timeline";
+import { LabelsSection } from "@/features/labels/labels-section";
+import { unwrap } from "@/lib/unwrap";
+import type { LabelDTO } from "@/lib/types";
+import { CommentsSection } from "./comments-section";
+import { getTaskDetail } from "./actions";
 
 type Props = {
     task: TaskDTO | undefined;
+    members: Member[];
+    assignable: Member[];
+    workload: Record<string, number>;
+    labels: LabelDTO[];
     role: Role;
+    currentUserId: string;
     canDelete: boolean;
     onClose: () => void;
     onUpdate: (id: string, patch: Record<string, unknown>) => void;
     onDelete: (id: string) => void;
+    onLabels: (taskId: string, labelIds: string[]) => void;
 };
 
 export function TaskPanel(props: Props) {
@@ -24,8 +39,37 @@ export function TaskPanel(props: Props) {
     );
 }
 
-function PanelBody({ task, role, canDelete, onClose, onUpdate, onDelete }: Props & { task: TaskDTO }) {
+
+function PanelBody({
+    task,
+    members,
+    assignable,
+    workload,
+    labels,
+    role,
+    currentUserId,
+    canDelete,
+    onClose,
+    onUpdate,
+    onDelete,
+    onLabels,
+}: Props & { task: TaskDTO }) {
+    const qc = useQueryClient();
+    const detailKey = ["task-detail", task.id];
+    const detail = useQuery({ queryKey: detailKey, queryFn: () => unwrap(getTaskDetail(task.id)) });
+
+    const memberById = new Map(members.map((m) => [m.id, m]));
     const readOnly = role === "viewer";
+    const moderator = role === "admin" || role === "lead";
+
+    // The person currently assigned must always be an option, even if this viewer can't pick others.
+    const current = task.assigneeId ? memberById.get(task.assigneeId) : undefined;
+    const assigneeOptions = [
+        ...assignable,
+        ...(current && !assignable.some((m) => m.id === current.id) ? [current] : []),
+    ];
+    const warning = current ? workloadWarning(current.name, workload[current.id] ?? 0) : null;
+    const mayChooseReviewer = canSetReviewer(role, currentUserId, task);
 
     return (
         <div className="flex h-full flex-col gap-5 overflow-y-auto p-5">
@@ -50,7 +94,7 @@ function PanelBody({ task, role, canDelete, onClose, onUpdate, onDelete }: Props
                         maxLength={200}
                         onBlur={(e) => {
                             const v = e.target.value.trim();
-                            if (!v) e.target.value = task.title; // never save an empty title
+                            if (!v) e.target.value = task.title;
                             else if (v !== task.title) onUpdate(task.id, { title: v });
                         }}
                     />
@@ -89,22 +133,84 @@ function PanelBody({ task, role, canDelete, onClose, onUpdate, onDelete }: Props
                             ))}
                         </Select>
                     </Label>
-                    <Label className="sm:col-span-2">
+                    <Label>
+                        Assignee (owner)
+                        <Select
+                            value={task.assigneeId ?? ""}
+                            onChange={(e) => onUpdate(task.id, { assigneeId: e.target.value || null })}
+                        >
+                            <option value="">Unassigned</option>
+                            {assigneeOptions.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                    {workloadOption(m.name, workload[m.id] ?? 0)}
+                                </option>
+                            ))}
+                        </Select>
+                    </Label>
+                    <Label>
+                        Reviewer
+                        <Select
+                            value={task.reviewerId ?? ""}
+                            disabled={!mayChooseReviewer}
+                            onChange={(e) => onUpdate(task.id, { reviewerId: e.target.value || null })}
+                        >
+                            <option value="">No reviewer</option>
+                            {members.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                    {m.name}
+                                </option>
+                            ))}
+                        </Select>
+                    </Label>
+                    <Label>
                         Due date
                         <Input
                             type="date"
-                            // stored as noon UTC, so the first 10 characters are the right calendar day
                             defaultValue={task.dueDate ? task.dueDate.slice(0, 10) : ""}
                             onChange={(e) => onUpdate(task.id, { dueDate: e.target.value || null })}
                         />
                     </Label>
+                    <div className="flex items-end">
+                        {task.assigneeId !== currentUserId && assignable.some((m) => m.id === currentUserId) && (
+                            <Button onClick={() => onUpdate(task.id, { assigneeId: currentUserId })}>Assign to me</Button>
+                        )}
+                    </div>
                 </div>
+
+                {warning && (
+                    <p
+                        role="status"
+                        className="rounded-lg bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                    >
+                        {warning}
+                    </p>
+                )}
+                {!moderator && (
+                    <p className="text-xs text-muted">
+                        Members can take a task for themselves. A project lead assigns work to other people.
+                    </p>
+                )}
+                <LabelsSection task={task} labels={labels} onLabels={onLabels} />
             </fieldset>
+
+            <CommentsSection
+                taskId={task.id}
+                comments={detail.data?.comments}
+                members={members}
+                role={role}
+                currentUserId={currentUserId}
+                onChanged={() => qc.invalidateQueries({ queryKey: detailKey })}
+            />
+
+            <section aria-label="Activity" className="flex flex-col gap-3">
+                <h3 className="text-sm font-semibold">Activity</h3>
+                <Timeline items={detail.data?.activity ?? []} members={members} />
+            </section>
 
             {canDelete && (
                 <Button
                     variant="danger"
-                    className="mt-auto"
+                    className="mt-auto self-start"
                     onClick={() => {
                         if (confirm(`Delete ${task.key}? This can't be undone.`)) onDelete(task.id);
                     }}

@@ -44,6 +44,31 @@ export async function createProject(input: unknown): Promise<ActionResult<{ key:
             metadata: { name: project.name, key: project.key },
         });
     });
-    revalidatePath("/", "layout"); // refresh the projects page AND the sidebar list
+    revalidatePath("/", "layout");
     return { ok: true, data: { key: v.key } };
+}
+
+export async function archiveProject(key: string): Promise<ActionResult<null>> {
+    const ctx = await requireWorkspace();
+    if (!can(ctx.role, "project.archive")) {
+        return { ok: false, error: "Only workspace admins can archive projects" };
+    }
+    const project = await db.project.findFirst({
+        where: { workspaceId: ctx.workspaceId, key, archivedAt: null },
+    });
+    if (!project) return { ok: false, error: "Project not found" };
+
+    await db.$transaction(async (tx: Prisma.TransactionClient) => {
+        await tx.project.update({ where: { id: project.id }, data: { archivedAt: new Date() } });
+        await recordActivity(tx, {
+            workspaceId: ctx.workspaceId,
+            projectId: project.id,
+            taskId: null,
+            actorId: ctx.userId,
+            type: "PROJECT_ARCHIVED",
+            metadata: { name: project.name, key: project.key },
+        });
+    });
+    revalidatePath("/", "layout");
+    return { ok: true, data: null };
 }

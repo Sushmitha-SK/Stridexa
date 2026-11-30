@@ -1,22 +1,32 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
-import { createTask, deleteTask, listTasks, moveTask, updateTask } from "@/features/tasks/actions";
+import { archiveProject } from "@/features/projects/actions";
+import {
+    createTask,
+    deleteTask,
+    getWorkload,
+    listTasks,
+    moveTask,
+    updateTask,
+} from "@/features/tasks/actions";
 import { NewTaskDialog } from "@/features/tasks/new-task-dialog";
 import { TaskPanel } from "@/features/tasks/task-panel";
 import { PRIORITIES, PRIORITY_LABEL, type Priority } from "@/lib/constants";
 import { filterTasks } from "@/lib/filter";
-import { can, type Role } from "@/lib/permissions";
-import type { TaskDTO } from "@/lib/types";
+import { assignableMembers, can, type Role } from "@/lib/permissions";
+import type { Member, TaskDTO, LabelDTO } from "@/lib/types";
 import { unwrap } from "@/lib/unwrap";
 import { cn } from "@/lib/utils";
 import { useUI } from "@/stores/ui.store";
 import { Board, type MoveInput } from "./board";
 import { ListView } from "./list-view";
+import { listLabels, setTaskLabels } from "@/features/labels/actions";
 
 function isTyping(t: EventTarget | null) {
     const el = t as HTMLElement | null;
@@ -28,15 +38,22 @@ export function ProjectView({
     projectName,
     currentUserId,
     role,
+    members,
     initialTasks,
+    initialWorkload,
+    initialLabels
 }: {
     projectKey: string;
     projectName: string;
     currentUserId: string;
     role: Role;
+    members: Member[];
     initialTasks: TaskDTO[];
+    initialWorkload: Record<string, number>;
+    initialLabels: LabelDTO[];
 }) {
     const qc = useQueryClient();
+    const router = useRouter();
     const key = useMemo(() => ["tasks", projectKey], [projectKey]);
     const ui = useUI();
     const searchRef = useRef<HTMLInputElement>(null);
@@ -48,21 +65,46 @@ export function ProjectView({
         initialData: initialTasks,
         refetchInterval: 8_000,
     });
+    const { data: workload = initialWorkload } = useQuery({
+        queryKey: ["workload"],
+        queryFn: () => unwrap(getWorkload()),
+        initialData: initialWorkload,
+        refetchInterval: 30_000,
+    });
 
-    // Filters belong to a project: start clean when you open another one.
+    const { data: labels = initialLabels } = useQuery({
+        queryKey: ["labels"],
+        queryFn: () => unwrap(listLabels()),
+        initialData: initialLabels,
+    });
+
+
+    const refreshWorkload = () => qc.invalidateQueries({ queryKey: ["workload"] });
+
     useEffect(() => {
         useUI.getState().resetFilters();
         useUI.getState().selectTask(null);
     }, [projectKey]);
 
     const visible = useMemo(
-        () => filterTasks(tasks, { search: ui.search, priority: ui.priority }),
-        [tasks, ui.search, ui.priority],
+        () =>
+            filterTasks(tasks, {
+                search: ui.search,
+                priority: ui.priority,
+                assignee: ui.assignee,
+                label: ui.label,
+            }),
+        [tasks, ui.search, ui.priority, ui.assignee, ui.label],
     );
     const filtered = visible.length !== tasks.length;
     const done = tasks.filter((t) => t.status === "DONE").length;
     const percent = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+    const triage = tasks.filter((t) => !t.assigneeId && t.status !== "DONE").length;
     const selected = tasks.find((t) => t.id === ui.selectedTaskId);
+    const assignable = useMemo(
+        () => assignableMembers(role, currentUserId, members),
+        [role, currentUserId, members],
+    );
 
     // ---- optimistic helpers ----
     function patchCache(id: string, patch: Partial<TaskDTO>) {
@@ -80,6 +122,7 @@ export function ProjectView({
     function handleMove(v: MoveInput) {
         const prev = patchCache(v.id, { status: v.status, position: v.position });
         move.mutate(v, {
+            onSuccess: refreshWorkload,
             onError: (e: Error) => {
                 qc.setQueryData(key, prev);
                 toast.error(`Couldn't move the task, so it was put back. ${e.message}`);
@@ -89,11 +132,13 @@ export function ProjectView({
 
     const update = useMutation({
         mutationFn: (v: { id: string } & Record<string, unknown>) => unwrap(updateTask(v)),
-        onSettled: () => qc.invalidateQueries({ queryKey: key }),
+        onSettled: () => {
+            qc.invalidateQueries({ queryKey: key });
+            refreshWorkload();
+        },
     });
 
     function handleUpdate(id: string, patch: Record<string, unknown>) {
-        // The server stores dates as noon UTC; mirror that so the card matches after the refetch.
         const optimistic: Partial<TaskDTO> = {};
         for (const [k, v] of Object.entries(patch)) {
             if (k === "dueDate") optimistic.dueDate = v ? `${v}T12:00:00.000Z` : null;
@@ -117,9 +162,28 @@ export function ProjectView({
             toast.success(`Created ${t.key}`);
             ui.setNewTaskOpen(false);
             qc.invalidateQueries({ queryKey: key });
+            refreshWorkload();
         },
         onError: (e: Error) => toast.error(e.message),
     });
+
+    const setLabels = useMutation({
+        mutationFn: (v: { taskId: string; labelIds: string[] }) => unwrap(setTaskLabels(v)),
+        onSettled: () => qc.invalidateQueries({ queryKey: key }),
+    });
+
+    function handleLabels(taskId: string, labelIds: string[]) {
+        const prev = patchCache(taskId, { labelIds });
+        setLabels.mutate(
+            { taskId, labelIds },
+            {
+                onError: (e: Error) => {
+                    qc.setQueryData(key, prev);
+                    toast.error(e.message);
+                },
+            },
+        );
+    }
 
     const remove = useMutation({
         mutationFn: (id: string) => unwrap(deleteTask(id)),
@@ -127,6 +191,17 @@ export function ProjectView({
             toast.success("Task deleted");
             ui.selectTask(null);
             qc.invalidateQueries({ queryKey: key });
+            refreshWorkload();
+        },
+        onError: (e: Error) => toast.error(e.message),
+    });
+
+    const archive = useMutation({
+        mutationFn: () => unwrap(archiveProject(projectKey)),
+        onSuccess: () => {
+            toast.success(`${projectName} archived`);
+            router.push("/projects");
+            router.refresh();
         },
         onError: (e: Error) => toast.error(e.message),
     });
@@ -199,6 +274,18 @@ export function ProjectView({
                             <div className="h-1.5 rounded-full bg-accent" style={{ width: `${percent}%` }} />
                         </div>
                     </div>
+                    {can(role, "project.archive") && (
+                        <Button
+                            variant="danger"
+                            disabled={archive.isPending}
+                            onClick={() => {
+                                if (confirm(`Archive ${projectName}? It will disappear from the project list.`))
+                                    archive.mutate();
+                            }}
+                        >
+                            Archive
+                        </Button>
+                    )}
                     {!readOnly && (
                         <Button variant="primary" onClick={() => ui.setNewTaskOpen(true)}>
                             New task <kbd className="rounded border border-white/40 px-1 text-xs">C</kbd>
@@ -234,12 +321,42 @@ export function ProjectView({
                         </option>
                     ))}
                 </Select>
+                <Select
+                    aria-label="Filter by assignee"
+                    value={ui.assignee}
+                    onChange={(e) => ui.setAssignee(e.target.value)}
+                    className="w-auto"
+                >
+                    <option value="ALL">Everyone</option>
+                    <option value="NONE">Unassigned</option>
+                    {members.map((m) => (
+                        <option key={m.id} value={m.id}>
+                            {m.id === currentUserId ? `${m.name} (you)` : m.name}
+                        </option>
+                    ))}
+                </Select>
+                {labels.length > 0 && (
+                    <Select aria-label="Filter by label" value={ui.label} onChange={(e) => ui.setLabel(e.target.value)} className="w-auto">
+                        <option value="ALL">All labels</option>
+                        {labels.map((l) => (
+                            <option key={l.id} value={l.id}>
+                                {l.name}
+                            </option>
+                        ))}
+                    </Select>
+                )}
+                <Button
+                    aria-pressed={ui.assignee === "NONE"}
+                    onClick={() => ui.setAssignee(ui.assignee === "NONE" ? "ALL" : "NONE")}
+                    className={cn(ui.assignee === "NONE" && "border-accent bg-accent-soft font-semibold")}
+                >
+                    Needs triage ({triage})
+                </Button>
                 {(filtered || ui.search) && (
                     <Button variant="ghost" onClick={ui.resetFilters}>
                         Clear filters
                     </Button>
                 )}
-                {/* Announces filter results to screen readers */}
                 <span className="sr-only" aria-live="polite">
                     Showing {visible.length} of {tasks.length} tasks
                 </span>
@@ -260,26 +377,38 @@ export function ProjectView({
                 <Board
                     allTasks={tasks}
                     visibleTasks={visible}
+                    members={members}
                     readOnly={readOnly}
+                    canTake={!readOnly}
                     onMove={handleMove}
+                    onAssignMe={(id) => handleUpdate(id, { assigneeId: currentUserId })}
+                    labels={labels}
                 />
             ) : (
-                <ListView tasks={visible} />
+                <ListView tasks={visible} members={members} />
             )}
 
             <NewTaskDialog
                 open={ui.newTaskOpen && !readOnly}
                 onClose={() => ui.setNewTaskOpen(false)}
+                assignable={assignable}
+                workload={workload}
                 pending={create.isPending}
                 onCreate={(v) => create.mutate(v)}
             />
             <TaskPanel
                 task={selected}
+                members={members}
+                assignable={assignable}
+                workload={workload}
                 role={role}
+                currentUserId={currentUserId}
                 canDelete={can(role, "task.delete", { isOwner: selected?.createdById === currentUserId })}
                 onClose={() => ui.selectTask(null)}
                 onUpdate={handleUpdate}
                 onDelete={(id) => remove.mutate(id)}
+                labels={labels}
+                onLabels={handleLabels}
             />
         </main>
     );

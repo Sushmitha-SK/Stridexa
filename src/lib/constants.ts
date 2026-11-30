@@ -40,9 +40,11 @@ export const ACTIVITY_TYPES = [
     "TASK_UPDATED",
     "TASK_MOVED",
     "TASK_ASSIGNED",
+    "TASK_REVIEW_REQUESTED",
     "TASK_DELETED",
     "COMMENT_ADDED",
     "PROJECT_CREATED",
+    "PROJECT_ARCHIVED",
 ] as const;
 export type ActivityTypeName = (typeof ACTIVITY_TYPES)[number];
 
@@ -51,7 +53,24 @@ export const ACTIVITY_LABEL: Record<ActivityTypeName, string> = {
     TASK_UPDATED: "Task updated",
     TASK_MOVED: "Task moved",
     TASK_ASSIGNED: "Task assigned",
+    TASK_REVIEW_REQUESTED: "Review requested",
     TASK_DELETED: "Task deleted",
     COMMENT_ADDED: "Comment added",
     PROJECT_CREATED: "Project created",
+    PROJECT_ARCHIVED: "Project archived",
+};
+export const WORKLOAD_BUSY = 5;
+export const WORKLOAD_OVERLOADED = 8;
+
+export const LABEL_COLORS = ["gray", "indigo", "sky", "green", "amber", "red", "pink"] as const;
+export type LabelColor = (typeof LABEL_COLORS)[number];
+
+export const LABEL_CLASS: Record<LabelColor, string> = {
+    gray: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+    indigo: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200",
+    sky: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200",
+    green: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200",
+    amber: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+    red: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
+    pink: "bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-200",
 };

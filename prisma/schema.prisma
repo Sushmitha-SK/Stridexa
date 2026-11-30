@@ -19,6 +19,7 @@ model Workspace {
 
   projects   Project[]
   activities Activity[]
+  labels Label[]
 }
 
 enum ActivityType {
@@ -29,6 +30,8 @@ enum ActivityType {
   TASK_DELETED
   COMMENT_ADDED
   PROJECT_CREATED
+  TASK_REVIEW_REQUESTED
+  PROJECT_ARCHIVED
 }
 
 model Project {
@@ -65,6 +68,7 @@ model Activity {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   project   Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   task      Task? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  notifications Notification[]
 
   @@index([workspaceId, createdAt(sort: Desc)])
   @@index([projectId, createdAt(sort: Desc)])
@@ -99,17 +103,69 @@ model Task {
   // IMPORTANT: sort by this in JavaScript (plain string comparison), not with
   // orderBy in SQL. Postgres collations can order base62 keys incorrectly.
   position    String
-  assigneeId  String? // Clerk user id (wired up in Sprint 4)
+  assigneeId  String? // Clerk user id: who does the work (one owner)
   createdById String // Clerk user id: the reporter
+  reviewerId  String? // Clerk user id: who checks it
   dueDate     DateTime?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
   project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   activities Activity[]
+  labels TaskLabel[]
+  comments Comment[]
 
   @@unique([projectId, number])
   @@index([projectId, status])
   @@index([assigneeId])
+  @@index([reviewerId])
   @@index([dueDate])
+}
+
+model Notification {
+  id         String    @id @default(cuid())
+  userId     String // Clerk user id (recipient)
+  activityId String
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+}
+
+model Label {
+  id          String @id @default(cuid())
+  workspaceId String
+  name        String
+  color       String // a token name from LABEL_COLORS, not a raw colour
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tasks     TaskLabel[]
+
+  @@unique([workspaceId, name])
+}
+
+model TaskLabel {
+  taskId  String
+  labelId String
+
+  task  Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, labelId]) // composite key: a task can't have the same label twice
+}
+
+model Comment {
+  id        String    @id @default(cuid())
+  taskId    String
+  authorId  String // Clerk user id
+  body      String
+  editedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
 }
