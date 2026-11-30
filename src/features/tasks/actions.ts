@@ -88,6 +88,7 @@ export async function createTask(input: unknown): Promise<ActionResult<TaskDTO>>
             taskId: created.id,
             actorId: ctx.userId,
             type: "TASK_CREATED",
+            notify: [created.assigneeId],
             metadata: { key: `${project.key}-${created.number}`, title: created.title },
         });
         return created;
@@ -155,12 +156,14 @@ export async function moveTask(input: unknown): Promise<ActionResult<TaskDTO>> {
             await recordActivity(tx, {
                 ...base,
                 type: "TASK_MOVED",
+                notify: [updated.assigneeId, updated.createdById],
                 metadata: { key, title: updated.title, from: existing.status, to: v.status },
             });
             if (v.status === "IN_REVIEW" && updated.reviewerId) {
                 await recordActivity(tx, {
                     ...base,
                     type: "TASK_REVIEW_REQUESTED",
+                    notify: [updated.reviewerId],
                     metadata: { key, title: updated.title, reviewerId: updated.reviewerId },
                 });
             }
@@ -225,6 +228,7 @@ export async function updateTask(input: unknown): Promise<ActionResult<TaskDTO>>
             await recordActivity(tx, {
                 ...base,
                 type: "TASK_ASSIGNED",
+                notify: [updated.assigneeId],
                 metadata: { key, title: updated.title, assigneeId: updated.assigneeId },
             });
         }
@@ -232,6 +236,7 @@ export async function updateTask(input: unknown): Promise<ActionResult<TaskDTO>>
             await recordActivity(tx, {
                 ...base,
                 type: "TASK_MOVED",
+                notify: [updated.assigneeId, updated.createdById],
                 metadata: { key, title: updated.title, from: existing.status, to: updated.status },
             });
         }
@@ -241,6 +246,7 @@ export async function updateTask(input: unknown): Promise<ActionResult<TaskDTO>>
             await recordActivity(tx, {
                 ...base,
                 type: "TASK_REVIEW_REQUESTED",
+                notify: [updated.reviewerId],
                 metadata: { key, title: updated.title, reviewerId: updated.reviewerId },
             });
         }
@@ -248,6 +254,7 @@ export async function updateTask(input: unknown): Promise<ActionResult<TaskDTO>>
             await recordActivity(tx, {
                 ...base,
                 type: "TASK_UPDATED",
+                notify: [updated.assigneeId],
                 metadata: { key, title: updated.title },
             });
         }

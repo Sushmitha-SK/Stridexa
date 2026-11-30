@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "./db";
-import { toTaskDTO, type TaskRow } from "./mappers";
+import { toActivityDTO, toTaskDTO, type TaskRow } from "./mappers";
 import { sortByPosition } from "./position";
 import type { TaskDTO } from "./types";
 
@@ -43,4 +43,24 @@ export async function getWorkload(workspaceId: string): Promise<Record<string, n
     const out: Record<string, number> = {};
     for (const r of rows) if (r.assigneeId) out[r.assigneeId] = r._count._all;
     return out;
+}
+
+export async function getNotifications(userId: string) {
+    const rows = await db.notification.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        include: { activity: true },
+    });
+    return rows.map(
+        (n: { id: string; readAt: Date | null; activity: Parameters<typeof toActivityDTO>[0] }) => ({
+            id: n.id,
+            read: !!n.readAt,
+            activity: toActivityDTO(n.activity),
+        }),
+    );
+}
+
+export async function countUnread(userId: string) {
+    return db.notification.count({ where: { userId, readAt: null } });
 }

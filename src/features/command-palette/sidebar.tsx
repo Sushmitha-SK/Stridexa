@@ -5,17 +5,23 @@ import { usePathname } from "next/navigation";
 import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
 
-const ITEMS = [
+const ITEMS: { href: string; label: string; badge?: boolean }[] = [
     { href: "/dashboard", label: "Dashboard" },
     { href: "/projects", label: "Projects" },
+    { href: "/inbox", label: "Inbox", badge: true },
     { href: "/settings", label: "Settings" },
 ];
 
-export function Sidebar({ projects }: { projects: { key: string; name: string }[] }) {
+export function Sidebar({
+    projects,
+    unread,
+}: {
+    projects: { key: string; name: string }[];
+    unread: number;
+}) {
     const pathname = usePathname();
 
-    const link = (href: string, label: string) => {
-        // "/projects" must match exactly, or it would stay highlighted on every project page
+    const link = (href: string, label: string, badge = 0) => {
         const active = href === "/projects" ? pathname === href : pathname.startsWith(href);
         return (
             <Link
@@ -28,6 +34,14 @@ export function Sidebar({ projects }: { projects: { key: string; name: string }[
                 )}
             >
                 {label}
+                {badge > 0 && (
+                    <span
+                        aria-label={`${badge} unread`}
+                        className="ml-auto rounded-full bg-accent px-1.5 text-xs font-semibold text-accent-ink"
+                    >
+                        {badge}
+                    </span>
+                )}
             </Link>
         );
     };
@@ -44,7 +58,7 @@ export function Sidebar({ projects }: { projects: { key: string; name: string }[
                 afterCreateOrganizationUrl="/dashboard"
             />
             <nav aria-label="Main" className="flex gap-1 overflow-x-auto md:flex-col">
-                {ITEMS.map((i) => link(i.href, i.label))}
+                {ITEMS.map((i) => link(i.href, i.label, i.badge ? unread : 0))}
             </nav>
             {projects.length > 0 && (
                 <nav aria-label="Projects" className="hidden flex-col gap-1 md:flex">
