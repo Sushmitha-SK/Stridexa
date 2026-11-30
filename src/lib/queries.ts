@@ -33,3 +33,14 @@ export async function getProjectTasks(projectId: string, projectKey: string): Pr
     const rows = await db.task.findMany({ where: { projectId } });
     return sortByPosition(rows.map((t: TaskRow): TaskDTO => toTaskDTO(t, projectKey)));
 }
+
+export async function getWorkload(workspaceId: string): Promise<Record<string, number>> {
+    const rows = await db.task.groupBy({
+        by: ["assigneeId"],
+        where: { project: { workspaceId }, status: { not: "DONE" }, assigneeId: { not: null } },
+        _count: { _all: true },
+    });
+    const out: Record<string, number> = {};
+    for (const r of rows) if (r.assigneeId) out[r.assigneeId] = r._count._all;
+    return out;
+}
