@@ -14,13 +14,15 @@ const task = (o: Partial<TaskDTO>): TaskDTO => ({
     position: "a0",
     assigneeId: "u1",
     reviewerId: null,
+    labelIds: [],
     createdById: "u1",
     dueDate: null,
     createdAt: new Date().toISOString(),
+
     ...o,
 });
 
-const all = { search: "", priority: "ALL", assignee: "ALL" } as const;
+const all = { search: "", priority: "ALL", assignee: "ALL", label: "ALL" } as const;
 
 describe("filterTasks", () => {
     const tasks = [
@@ -35,6 +37,10 @@ describe("filterTasks", () => {
         expect(filterTasks(tasks, { ...all, search: "LOGIN" }).map((t) => t.id)).toEqual(["2"]);
         expect(filterTasks(tasks, { ...all, search: "web-1" }).map((t) => t.id)).toEqual(["1"]);
     });
+    it("filters by label", () => {
+        const labelled = [task({ id: "1", labelIds: ["bug"] }), task({ id: "2", labelIds: [] })];
+        expect(filterTasks(labelled, { ...all, label: "bug" }).map((t) => t.id)).toEqual(["1"]);
+    });
     it("treats a whitespace-only search as no search", () => {
         expect(filterTasks(tasks, { ...all, search: "   " })).toHaveLength(2);
     });
@@ -48,4 +54,5 @@ describe("filterTasks", () => {
     it("combines filters with AND", () => {
         expect(filterTasks(tasks, { search: "pricing", priority: "URGENT", assignee: "ALL" })).toHaveLength(0);
     });
+
 });

@@ -16,6 +16,7 @@ export type TaskDTO = {
     position: string;
     assigneeId: string | null;
     reviewerId: string | null;
+    labelIds: string[];
     createdById: string;
     dueDate: string | null;
     createdAt: string;

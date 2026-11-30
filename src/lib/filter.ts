@@ -4,7 +4,8 @@ import type { TaskDTO } from "./types";
 export type Filters = {
     search: string;
     priority: Priority | "ALL";
-    assignee: string; 
+    assignee: string;
+    label: string;
 };
 
 export function filterTasks(tasks: TaskDTO[], f: Filters) {
