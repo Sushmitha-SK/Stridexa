@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireWorkspace, getMembers } from "@/lib/auth";
-import { getProjectByKey, getProjectTasks, getWorkload } from "@/lib/queries";
+import { getLabels, getProjectByKey, getProjectTasks, getWorkload } from "@/lib/queries";
 import { ProjectView } from "@/features/board/project-view";
-
 
 
 export async function generateMetadata({
@@ -20,10 +19,11 @@ export default async function ProjectPage({ params }: { params: Promise<{ key: s
     const ctx = await requireWorkspace();
     const project = await getProjectByKey(ctx.workspaceId, key.toUpperCase());
     if (!project) notFound();
-    const [tasks, members, workload] = await Promise.all([
+    const [tasks, members, workload, labels] = await Promise.all([
         getProjectTasks(project.id, project.key),
         getMembers(ctx.orgId, ctx.userId),
         getWorkload(ctx.workspaceId),
+        getLabels(ctx.workspaceId)
     ]);
     return (
         <ProjectView
@@ -34,6 +34,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ key: s
             members={members}
             initialTasks={tasks}
             initialWorkload={workload}
+            initialLabels={labels}
         />
     );
 }

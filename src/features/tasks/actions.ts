@@ -3,18 +3,19 @@
 import { requireWorkspace, getMembers } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { recordActivity } from "@/lib/activity";
-import { TaskRow, toTaskDTO } from "@/lib/mappers";
+import { toActivityDTO, toCommentDTO, toTaskDTO, type TaskRow } from "@/lib/mappers";
 import { can, canSetAssignee, canSetReviewer } from "@/lib/permissions";
 import { positionBetween, sortByPosition } from "@/lib/position";
-import type { ActionResult, TaskDTO } from "@/lib/types";
+import type { ActionResult, ActivityDTO, CommentDTO, TaskDTO } from "@/lib/types";
 import type { Status } from "@/lib/constants";
 import type { Prisma } from "@/generated/prisma/client";
-import { createTaskSchema, moveTaskSchema, updateTaskSchema } from "./schema";
+import { createTaskSchema, moveTaskSchema, updateTaskSchema, commentSchema, editCommentSchema } from "./schema";
 import { getWorkload as queryWorkload } from "@/lib/queries";
 
 
 const fail = (error: string): ActionResult<never> => ({ ok: false, error });
 const VIEW_ONLY = "You have view-only access in this workspace.";
+const withLabels = { labels: { select: { labelId: true } } } as const;
 
 function parseDue(d: string | null | undefined) {
     if (d === undefined) return undefined;
@@ -123,7 +124,8 @@ export async function listTasks(projectKey: string): Promise<ActionResult<TaskDT
         where: { workspaceId: ctx.workspaceId, key: projectKey, archivedAt: null },
     });
     if (!project) return fail("Project not found");
-    const rows = await db.task.findMany({ where: { projectId: project.id } });
+    const rows = await db.task.findMany({ where: { projectId: project.id }, include: withLabels });
+
     return {
         ok: true,
         data: sortByPosition(rows.map((t: TaskRow) => toTaskDTO(t, project.key))),
@@ -266,4 +268,76 @@ export async function updateTask(input: unknown): Promise<ActionResult<TaskDTO>>
 export async function getWorkload(): Promise<ActionResult<Record<string, number>>> {
     const ctx = await requireWorkspace();
     return { ok: true, data: await queryWorkload(ctx.workspaceId) };
+}
+
+export async function getTaskDetail(
+    taskId: string,
+): Promise<ActionResult<{ comments: CommentDTO[]; activity: ActivityDTO[] }>> {
+    const ctx = await requireWorkspace();
+    const existing = await ownTask(taskId, ctx.workspaceId);
+    if (!existing) return fail("Task not found");
+    const [comments, activity] = await Promise.all([
+        db.comment.findMany({ where: { taskId }, orderBy: { createdAt: "asc" } }),
+        db.activity.findMany({ where: { taskId }, orderBy: { createdAt: "desc" }, take: 20 }),
+    ]);
+    return {
+        ok: true,
+        data: { comments: comments.map(toCommentDTO), activity: activity.map(toActivityDTO) },
+    };
+}
+
+export async function addComment(input: unknown): Promise<ActionResult<CommentDTO>> {
+    const ctx = await requireWorkspace();
+    if (!can(ctx.role, "comment.create")) return fail(VIEW_ONLY);
+    const parsed = commentSchema.safeParse(input);
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Invalid comment");
+    const existing = await ownTask(parsed.data.taskId, ctx.workspaceId);
+    if (!existing) return fail("Task not found");
+
+    const comment = await db.$transaction(async (tx: Prisma.TransactionClient) => {
+        const c = await tx.comment.create({
+            data: { taskId: existing.id, authorId: ctx.userId, body: parsed.data.body },
+        });
+        await recordActivity(tx, {
+            workspaceId: ctx.workspaceId,
+            projectId: existing.projectId,
+            taskId: existing.id,
+            actorId: ctx.userId,
+            type: "COMMENT_ADDED",
+            metadata: { key: `${existing.project.key}-${existing.number}`, title: existing.title },
+            notify: [existing.assigneeId, existing.createdById, existing.reviewerId],
+        });
+        return c;
+    });
+    return { ok: true, data: toCommentDTO(comment) };
+}
+
+export async function editComment(input: unknown): Promise<ActionResult<CommentDTO>> {
+    const ctx = await requireWorkspace();
+    const parsed = editCommentSchema.safeParse(input);
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Invalid comment");
+    const comment = await db.comment.findFirst({
+        where: { id: parsed.data.id, task: { project: { workspaceId: ctx.workspaceId } } },
+    });
+    if (!comment) return fail("Comment not found");
+    if (comment.authorId !== ctx.userId) return fail("You can only edit your own comments");
+    const updated = await db.comment.update({
+        where: { id: comment.id },
+        data: { body: parsed.data.body, editedAt: new Date() },
+    });
+    return { ok: true, data: toCommentDTO(updated) };
+}
+
+export async function deleteComment(commentId: string): Promise<ActionResult<{ id: string }>> {
+    const ctx = await requireWorkspace();
+    const comment = await db.comment.findFirst({
+        where: { id: commentId, task: { project: { workspaceId: ctx.workspaceId } } },
+    });
+    if (!comment) return fail("Comment not found");
+    const moderator = ctx.role === "admin" || ctx.role === "lead";
+    if (comment.authorId !== ctx.userId && !moderator) {
+        return fail("You can only delete your own comments");
+    }
+    await db.comment.delete({ where: { id: comment.id } });
+    return { ok: true, data: { id: commentId } };
 }

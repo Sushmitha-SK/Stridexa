@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTaskSchema, moveTaskSchema, updateTaskSchema } from "@/features/tasks/schema";
+import { createTaskSchema, moveTaskSchema, updateTaskSchema, commentSchema, editCommentSchema } from "@/features/tasks/schema";
 import { toTaskDTO } from "@/lib/mappers";
 
 const base = { projectKey: "WEB", title: "Fix nav", status: "TODO", priority: "NONE" };
@@ -86,5 +86,29 @@ describe("assignment fields", () => {
     it("allows partial updates of assignee or reviewer", () => {
         expect(updateTaskSchema.safeParse({ id: "t1", assigneeId: null }).success).toBe(true);
         expect(updateTaskSchema.safeParse({ id: "t1", reviewerId: "user_2" }).success).toBe(true);
+    });
+});
+
+describe("comment schemas", () => {
+    it("requires a non-empty trimmed body up to 2000 characters", () => {
+        expect(commentSchema.safeParse({ taskId: "t", body: "  hi " }).success).toBe(true);
+        expect(commentSchema.safeParse({ taskId: "t", body: "   " }).success).toBe(false);
+        expect(commentSchema.safeParse({ taskId: "t", body: "x".repeat(2001) }).success).toBe(false);
+    });
+    it("applies the same rules when editing", () => {
+        expect(editCommentSchema.safeParse({ id: "c", body: "ok" }).success).toBe(true);
+        expect(editCommentSchema.safeParse({ id: "c", body: "" }).success).toBe(false);
+    });
+});
+
+describe("toTaskDTO labels", () => {
+    it("maps label join rows to labelIds and defaults to none", () => {
+        const row = {
+            id: "t1", projectId: "p1", number: 1, title: "x", description: null, status: "TODO",
+            priority: "NONE", position: "a0", assigneeId: null, reviewerId: null, createdById: "u1",
+            dueDate: null, createdAt: new Date(),
+        };
+        expect(toTaskDTO({ ...row, labels: [{ labelId: "l1" }, { labelId: "l2" }] }, "WEB").labelIds).toEqual(["l1", "l2"]);
+        expect(toTaskDTO(row, "WEB").labelIds).toEqual([]);
     });
 });
