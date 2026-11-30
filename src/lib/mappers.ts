@@ -1,4 +1,4 @@
-import type { TaskDTO } from "./types";
+import type { ActivityDTO, TaskDTO } from "./types";
 import type { Priority, Status } from "./constants";
 
 export type TaskRow = {
@@ -33,5 +33,21 @@ export function toTaskDTO(t: TaskRow, projectKey: string): TaskDTO {
         reviewerId: t.reviewerId,
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
         createdAt: t.createdAt.toISOString(),
+    };
+}
+
+export function toActivityDTO(a: {
+    id: string;
+    type: string;
+    actorId: string;
+    createdAt: Date;
+    metadata: unknown;
+}): ActivityDTO {
+    return {
+        id: a.id,
+        type: a.type,
+        actorId: a.actorId,
+        createdAt: a.createdAt.toISOString(),
+        metadata: (a.metadata as Record<string, unknown> | null) ?? null,
     };
 }

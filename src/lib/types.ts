@@ -20,3 +20,11 @@ export type TaskDTO = {
     dueDate: string | null;
     createdAt: string;
 };
+
+export type ActivityDTO = {
+    id: string;
+    type: string;
+    actorId: string;
+    createdAt: string;
+    metadata: Record<string, unknown> | null;
+};
