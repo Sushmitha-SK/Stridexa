@@ -40,9 +40,11 @@ export const ACTIVITY_TYPES = [
     "TASK_UPDATED",
     "TASK_MOVED",
     "TASK_ASSIGNED",
+    "TASK_REVIEW_REQUESTED",
     "TASK_DELETED",
     "COMMENT_ADDED",
     "PROJECT_CREATED",
+    "PROJECT_ARCHIVED",
 ] as const;
 export type ActivityTypeName = (typeof ACTIVITY_TYPES)[number];
 
@@ -51,7 +53,11 @@ export const ACTIVITY_LABEL: Record<ActivityTypeName, string> = {
     TASK_UPDATED: "Task updated",
     TASK_MOVED: "Task moved",
     TASK_ASSIGNED: "Task assigned",
+    TASK_REVIEW_REQUESTED: "Review requested",
     TASK_DELETED: "Task deleted",
     COMMENT_ADDED: "Comment added",
     PROJECT_CREATED: "Project created",
+    PROJECT_ARCHIVED: "Project archived",
 };
+export const WORKLOAD_BUSY = 5;
+export const WORKLOAD_OVERLOADED = 8;

@@ -12,6 +12,7 @@ export type TaskRow = {
     position: string;
     assigneeId: string | null;
     createdById: string;
+    reviewerId: string | null;
     dueDate: Date | null;
     createdAt: Date;
 };
@@ -29,6 +30,7 @@ export function toTaskDTO(t: TaskRow, projectKey: string): TaskDTO {
         position: t.position,
         assigneeId: t.assigneeId,
         createdById: t.createdById,
+        reviewerId: t.reviewerId,
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
         createdAt: t.createdAt.toISOString(),
     };

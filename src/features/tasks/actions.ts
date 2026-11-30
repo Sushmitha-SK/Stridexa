@@ -1,15 +1,17 @@
 "use server";
 
-import { requireWorkspace } from "@/lib/auth";
+import { requireWorkspace, getMembers } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { recordActivity } from "@/lib/activity";
 import { TaskRow, toTaskDTO } from "@/lib/mappers";
-import { can } from "@/lib/permissions";
+import { can, canSetAssignee, canSetReviewer } from "@/lib/permissions";
 import { positionBetween, sortByPosition } from "@/lib/position";
 import type { ActionResult, TaskDTO } from "@/lib/types";
 import type { Status } from "@/lib/constants";
 import type { Prisma } from "@/generated/prisma/client";
 import { createTaskSchema, moveTaskSchema, updateTaskSchema } from "./schema";
+import { getWorkload as queryWorkload } from "@/lib/queries";
+
 
 const fail = (error: string): ActionResult<never> => ({ ok: false, error });
 const VIEW_ONLY = "You have view-only access in this workspace.";
@@ -24,6 +26,10 @@ async function ownTask(taskId: string, workspaceId: string) {
         where: { id: taskId, project: { workspaceId } },
         include: { project: { select: { id: true, key: true } } },
     });
+}
+
+async function memberIds(orgId: string | null, userId: string) {
+    return new Set((await getMembers(orgId, userId)).map((m) => m.id));
 }
 
 async function appendPosition(projectId: string, status: Status) {
@@ -45,6 +51,13 @@ export async function createTask(input: unknown): Promise<ActionResult<TaskDTO>>
         where: { workspaceId: ctx.workspaceId, key: v.projectKey, archivedAt: null },
     });
     if (!project) return fail("Project not found");
+    const ids = await memberIds(ctx.orgId, ctx.userId);
+    for (const id of [v.assigneeId, v.reviewerId]) {
+        if (id && !ids.has(id)) return fail("That person is not in this workspace");
+    }
+    if (v.assigneeId && !canSetAssignee(ctx.role, ctx.userId, null, v.assigneeId)) {
+        return fail("Members can only assign tasks to themselves. Ask a project lead to assign others.");
+    }
 
     const position = await appendPosition(project.id, v.status);
 
@@ -65,6 +78,8 @@ export async function createTask(input: unknown): Promise<ActionResult<TaskDTO>>
                 dueDate: parseDue(v.dueDate) ?? null,
                 position,
                 createdById: ctx.userId,
+                assigneeId: v.assigneeId ?? null,
+                reviewerId: v.reviewerId ?? null,
             },
         });
         await recordActivity(tx, {
@@ -124,32 +139,36 @@ export async function moveTask(input: unknown): Promise<ActionResult<TaskDTO>> {
     const existing = await ownTask(v.id, ctx.workspaceId);
     if (!existing) return fail("Task not found");
 
+    const key = `${existing.project.key}-${existing.number}`;
     const task = await db.$transaction(async (tx: Prisma.TransactionClient) => {
         const updated = await tx.task.update({
             where: { id: v.id },
             data: { status: v.status, position: v.position },
         });
-        // Reordering inside a column is not worth an activity entry. Changing column is.
         if (existing.status !== v.status) {
-            await recordActivity(tx, {
+            const base = {
                 workspaceId: ctx.workspaceId,
                 projectId: existing.projectId,
                 taskId: v.id,
                 actorId: ctx.userId,
+            };
+            await recordActivity(tx, {
+                ...base,
                 type: "TASK_MOVED",
-                metadata: {
-                    key: `${existing.project.key}-${existing.number}`,
-                    title: updated.title,
-                    from: existing.status,
-                    to: v.status,
-                },
+                metadata: { key, title: updated.title, from: existing.status, to: v.status },
             });
+            if (v.status === "IN_REVIEW" && updated.reviewerId) {
+                await recordActivity(tx, {
+                    ...base,
+                    type: "TASK_REVIEW_REQUESTED",
+                    metadata: { key, title: updated.title, reviewerId: updated.reviewerId },
+                });
+            }
         }
         return updated;
     });
     return { ok: true, data: toTaskDTO(task, existing.project.key) };
 }
-
 
 export async function updateTask(input: unknown): Promise<ActionResult<TaskDTO>> {
     const ctx = await requireWorkspace();
@@ -161,13 +180,27 @@ export async function updateTask(input: unknown): Promise<ActionResult<TaskDTO>>
     const existing = await ownTask(id, ctx.workspaceId);
     if (!existing) return fail("Task not found");
 
+    const assigneeChanged = v.assigneeId !== undefined && v.assigneeId !== existing.assigneeId;
+    const reviewerChanged = v.reviewerId !== undefined && v.reviewerId !== existing.reviewerId;
     const statusChanged = v.status !== undefined && v.status !== existing.status;
-    // A task that changes column from the panel goes to the bottom of that column.
-    const newPosition = statusChanged ? await appendPosition(existing.projectId, v.status!) : undefined;
+
+    if (assigneeChanged && !canSetAssignee(ctx.role, ctx.userId, existing.assigneeId, v.assigneeId ?? null)) {
+        return fail("Members can only assign tasks to themselves. Ask a project lead to assign others.");
+    }
+    if (reviewerChanged && !canSetReviewer(ctx.role, ctx.userId, existing)) {
+        return fail("Only a lead, or the task's owner or reporter, can choose a reviewer.");
+    }
+    if (assigneeChanged || reviewerChanged) {
+        const ids = await memberIds(ctx.orgId, ctx.userId);
+        for (const pid of [assigneeChanged ? v.assigneeId : null, reviewerChanged ? v.reviewerId : null]) {
+            if (pid && !ids.has(pid)) return fail("That person is not in this workspace");
+        }
+    }
+
     const key = `${existing.project.key}-${existing.number}`;
+    const newPosition = statusChanged ? await appendPosition(existing.projectId, v.status!) : undefined;
 
     const task = await db.$transaction(async (tx: Prisma.TransactionClient) => {
-        // `undefined` means "leave alone"; `null` means "clear it".
         const updated = await tx.task.update({
             where: { id },
             data: {
@@ -176,20 +209,54 @@ export async function updateTask(input: unknown): Promise<ActionResult<TaskDTO>>
                 ...(v.status !== undefined && { status: v.status }),
                 ...(newPosition !== undefined && { position: newPosition }),
                 ...(v.priority !== undefined && { priority: v.priority }),
+                ...(v.assigneeId !== undefined && { assigneeId: v.assigneeId }),
+                ...(v.reviewerId !== undefined && { reviewerId: v.reviewerId }),
                 ...(v.dueDate !== undefined && { dueDate: parseDue(v.dueDate) }),
             },
         });
-        await recordActivity(tx, {
+        const base = {
             workspaceId: ctx.workspaceId,
             projectId: existing.projectId,
             taskId: id,
             actorId: ctx.userId,
-            type: statusChanged ? "TASK_MOVED" : "TASK_UPDATED",
-            metadata: statusChanged
-                ? { key, title: updated.title, from: existing.status, to: updated.status }
-                : { key, title: updated.title },
-        });
+        };
+
+        if (assigneeChanged) {
+            await recordActivity(tx, {
+                ...base,
+                type: "TASK_ASSIGNED",
+                metadata: { key, title: updated.title, assigneeId: updated.assigneeId },
+            });
+        }
+        if (statusChanged) {
+            await recordActivity(tx, {
+                ...base,
+                type: "TASK_MOVED",
+                metadata: { key, title: updated.title, from: existing.status, to: updated.status },
+            });
+        }
+        const reviewNeeded =
+            !!updated.reviewerId && updated.status === "IN_REVIEW" && (statusChanged || reviewerChanged);
+        if (reviewNeeded) {
+            await recordActivity(tx, {
+                ...base,
+                type: "TASK_REVIEW_REQUESTED",
+                metadata: { key, title: updated.title, reviewerId: updated.reviewerId },
+            });
+        }
+        if (!assigneeChanged && !statusChanged && !reviewerChanged) {
+            await recordActivity(tx, {
+                ...base,
+                type: "TASK_UPDATED",
+                metadata: { key, title: updated.title },
+            });
+        }
         return updated;
     });
     return { ok: true, data: toTaskDTO(task, existing.project.key) };
+}
+
+export async function getWorkload(): Promise<ActionResult<Record<string, number>>> {
+    const ctx = await requireWorkspace();
+    return { ok: true, data: await queryWorkload(ctx.workspaceId) };
 }
