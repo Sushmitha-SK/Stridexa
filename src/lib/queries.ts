@@ -3,6 +3,8 @@ import { db } from "./db";
 import { toActivityDTO, toLabelDTO, toTaskDTO, type TaskRow } from "./mappers";
 import { sortByPosition } from "./position";
 import type { LabelDTO, TaskDTO } from "./types";
+import { buildDashboard } from "./dashboard";
+import { ACTIVITY_TYPES } from "./constants";
 
 export async function getProjects(workspaceId: string) {
     const projects = await db.project.findMany({
@@ -68,4 +70,41 @@ export async function countUnread(userId: string) {
 export async function getLabels(workspaceId: string): Promise<LabelDTO[]> {
     const rows = await db.label.findMany({ where: { workspaceId }, orderBy: { name: "asc" } });
     return rows.map(toLabelDTO);
+}
+
+export async function getDashboard(workspaceId: string, userId: string) {
+    const [tasks, activity] = await Promise.all([
+        db.task.findMany({
+            // archived projects don't count towards the numbers (a small improvement on TaskFlow)
+            where: { project: { workspaceId, archivedAt: null } },
+            select: {
+                id: true,
+                number: true,
+                title: true,
+                status: true,
+                dueDate: true,
+                assigneeId: true,
+                project: { select: { key: true, name: true } },
+            },
+        }),
+        db.activity.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" }, take: 10 }),
+    ]);
+    return { ...buildDashboard(tasks, userId, Date.now()), activity: activity.map(toActivityDTO) };
+}
+
+export const ACTIVITY_PAGE_SIZE = 25;
+
+export async function getActivityPage(workspaceId: string, opts: { type?: string; page: number }) {
+    const type = ACTIVITY_TYPES.find((t) => t === opts.type);
+    const rows = await db.activity.findMany({
+        where: { workspaceId, ...(type ? { type } : {}) },
+        orderBy: { createdAt: "desc" },
+        skip: (opts.page - 1) * ACTIVITY_PAGE_SIZE,
+        take: ACTIVITY_PAGE_SIZE + 1, 
+    });
+    return {
+        items: rows.slice(0, ACTIVITY_PAGE_SIZE).map(toActivityDTO),
+        hasMore: rows.length > ACTIVITY_PAGE_SIZE,
+        type,
+    };
 }

@@ -9,6 +9,7 @@ const ITEMS: { href: string; label: string; badge?: boolean }[] = [
     { href: "/dashboard", label: "Dashboard" },
     { href: "/projects", label: "Projects" },
     { href: "/inbox", label: "Inbox", badge: true },
+    { href: "/activity", label: "Activity" },
     { href: "/settings", label: "Settings" },
 ];
 

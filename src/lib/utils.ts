@@ -23,3 +23,7 @@ export function timeAgo(iso: string) {
     if (h < 24) return `${h}h ago`;
     return `${Math.round(h / 24)}d ago`;
 }
+
+export function parsePage(raw: string | undefined) {
+    return Math.max(1, Number.parseInt(raw ?? "1", 10) || 1);
+}
