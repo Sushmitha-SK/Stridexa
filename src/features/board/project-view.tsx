@@ -27,6 +27,8 @@ import { useUI } from "@/stores/ui.store";
 import { Board, type MoveInput } from "./board";
 import { ListView } from "./list-view";
 import { listLabels, setTaskLabels } from "@/features/labels/actions";
+import { taskRows, toCSV } from "@/lib/csv";
+import { CalendarView } from "./calender-view";
 
 function isTyping(t: EventTarget | null) {
     const el = t as HTMLElement | null;
@@ -206,7 +208,17 @@ export function ProjectView({
         onError: (e: Error) => toast.error(e.message),
     });
 
-    // ---- keyboard shortcuts: C new task, / search, G then B or L switches view ----
+    function exportCsv() {
+        const names = new Map(members.map((m) => [m.id, m.name]));
+        const csv = toCSV(taskRows(visible, (id) => (id ? (names.get(id) ?? "") : ""), labels));
+        const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${projectKey}-tasks.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
     useEffect(() => {
         let gPending = false;
         let timer: ReturnType<typeof setTimeout>;
@@ -217,6 +229,7 @@ export function ProjectView({
                 gPending = false;
                 if (k === "b") useUI.getState().setView("board");
                 if (k === "l") useUI.getState().setView("list");
+                if (k === "k") useUI.getState().setView("calendar");
                 return;
             }
             if (k === "c" && !readOnly) {
@@ -238,7 +251,7 @@ export function ProjectView({
         };
     }, [readOnly]);
 
-    const tab = (v: "board" | "list", label: string) => (
+    const tab = (v: "board" | "list" | "calendar", label: string) => (
         <button
             type="button"
             aria-pressed={ui.view === v}
@@ -298,6 +311,7 @@ export function ProjectView({
                 <div className="flex gap-1">
                     {tab("board", "Board")}
                     {tab("list", "List")}
+                    {tab("calendar", "Calendar")}
                 </div>
                 <Input
                     ref={searchRef}
@@ -357,6 +371,9 @@ export function ProjectView({
                         Clear filters
                     </Button>
                 )}
+                <Button variant="ghost" className="ml-auto" onClick={exportCsv} disabled={visible.length === 0}>
+                    Export CSV
+                </Button>
                 <span className="sr-only" aria-live="polite">
                     Showing {visible.length} of {tasks.length} tasks
                 </span>
@@ -384,8 +401,10 @@ export function ProjectView({
                     onAssignMe={(id) => handleUpdate(id, { assigneeId: currentUserId })}
                     labels={labels}
                 />
-            ) : (
+            ) : ui.view === "list" ? (
                 <ListView tasks={visible} members={members} />
+            ) : (
+                <CalendarView tasks={visible} />
             )}
 
             <NewTaskDialog

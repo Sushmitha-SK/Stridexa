@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { Priority } from "@/lib/constants";
 
-type View = "board" | "list";
+type View = "board" | "list" | "calendar";
 
 type UIState = {
     view: View;
