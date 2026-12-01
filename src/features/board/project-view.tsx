@@ -17,7 +17,7 @@ import {
 } from "@/features/tasks/actions";
 import { NewTaskDialog } from "@/features/tasks/new-task-dialog";
 import { TaskPanel } from "@/features/tasks/task-panel";
-import { PRIORITIES, PRIORITY_LABEL, type Priority } from "@/lib/constants";
+import { PRIORITIES, PRIORITY_LABEL, STATUS_LABEL, type Priority } from "@/lib/constants";
 import { filterTasks } from "@/lib/filter";
 import { assignableMembers, can, type Role } from "@/lib/permissions";
 import type { Member, TaskDTO, LabelDTO } from "@/lib/types";
@@ -29,6 +29,7 @@ import { ListView } from "./list-view";
 import { listLabels, setTaskLabels } from "@/features/labels/actions";
 import { taskRows, toCSV } from "@/lib/csv";
 import { CalendarView } from "./calender-view";
+import { taskPath } from "@/lib/share";
 
 function isTyping(t: EventTarget | null) {
     const el = t as HTMLElement | null;
@@ -43,7 +44,8 @@ export function ProjectView({
     members,
     initialTasks,
     initialWorkload,
-    initialLabels
+    initialLabels,
+    initialTaskId
 }: {
     projectKey: string;
     projectName: string;
@@ -53,6 +55,7 @@ export function ProjectView({
     initialTasks: TaskDTO[];
     initialWorkload: Record<string, number>;
     initialLabels: LabelDTO[];
+    initialTaskId: string | null;
 }) {
     const qc = useQueryClient();
     const router = useRouter();
@@ -80,13 +83,12 @@ export function ProjectView({
         initialData: initialLabels,
     });
 
-
     const refreshWorkload = () => qc.invalidateQueries({ queryKey: ["workload"] });
 
     useEffect(() => {
         useUI.getState().resetFilters();
-        useUI.getState().selectTask(null);
-    }, [projectKey]);
+        useUI.getState().selectTask(initialTaskId);
+    }, [projectKey, initialTaskId]);
 
     const visible = useMemo(
         () =>
@@ -103,6 +105,12 @@ export function ProjectView({
     const percent = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
     const triage = tasks.filter((t) => !t.assigneeId && t.status !== "DONE").length;
     const selected = tasks.find((t) => t.id === ui.selectedTaskId);
+
+    const selectedNumber = selected?.number ?? null;
+    useEffect(() => {
+        window.history.replaceState(null, "", taskPath(window.location.pathname, selectedNumber));
+    }, [selectedNumber]);
+
     const assignable = useMemo(
         () => assignableMembers(role, currentUserId, members),
         [role, currentUserId, members],
@@ -121,10 +129,26 @@ export function ProjectView({
         onSettled: () => qc.invalidateQueries({ queryKey: key }),
     });
 
-    function handleMove(v: MoveInput) {
+    function handleMove(v: MoveInput, opts: { silent?: boolean } = {}) {
+        const original = tasks.find((t) => t.id === v.id);
         const prev = patchCache(v.id, { status: v.status, position: v.position });
         move.mutate(v, {
-            onSuccess: refreshWorkload,
+            onSuccess: () => {
+                refreshWorkload();
+                // Only offer undo when the column changed (not for in-column reordering)
+                if (!opts.silent && original && original.status !== v.status) {
+                    toast(`Moved ${original.key} to ${STATUS_LABEL[v.status]}`, {
+                        action: {
+                            label: "Undo",
+                            onClick: () =>
+                                handleMove(
+                                    { id: v.id, status: original.status, position: original.position },
+                                    { silent: true },
+                                ),
+                        },
+                    });
+                }
+            },
             onError: (e: Error) => {
                 qc.setQueryData(key, prev);
                 toast.error(`Couldn't move the task, so it was put back. ${e.message}`);
