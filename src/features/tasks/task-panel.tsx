@@ -15,6 +15,8 @@ import { unwrap } from "@/lib/unwrap";
 import type { LabelDTO } from "@/lib/types";
 import { CommentsSection } from "./comments-section";
 import { getTaskDetail } from "./actions";
+import { taskPath } from "@/lib/share";
+import { toast } from "sonner";
 
 type Props = {
     task: TaskDTO | undefined;
@@ -62,7 +64,6 @@ function PanelBody({
     const readOnly = role === "viewer";
     const moderator = role === "admin" || role === "lead";
 
-    // The person currently assigned must always be an option, even if this viewer can't pick others.
     const current = task.assigneeId ? memberById.get(task.assigneeId) : undefined;
     const assigneeOptions = [
         ...assignable,
@@ -71,13 +72,26 @@ function PanelBody({
     const warning = current ? workloadWarning(current.name, workload[current.id] ?? 0) : null;
     const mayChooseReviewer = canSetReviewer(role, currentUserId, task);
 
+    function copyLink() {
+        const url = `${window.location.origin}${taskPath(window.location.pathname, task.number)}`;
+        navigator.clipboard
+            .writeText(url)
+            .then(() => toast.success("Link copied"))
+            .catch(() => toast.error("Couldn't copy the link"));
+    }
+
     return (
         <div className="flex h-full flex-col gap-5 overflow-y-auto p-5">
             <div className="flex items-center justify-between gap-3">
                 <span className="text-sm text-muted">{task.key}</span>
-                <Button variant="ghost" onClick={onClose}>
-                    Close
-                </Button>
+                <div className="flex gap-1">
+                    <Button variant="ghost" onClick={copyLink}>
+                        Copy link
+                    </Button>
+                    <Button variant="ghost" onClick={onClose}>
+                        Close
+                    </Button>
+                </div>
             </div>
 
             {readOnly && (
