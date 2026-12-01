@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import { dueKey, localDayKey, monthGrid, monthLabel } from "@/lib/calendar";
+import { describe, expect, it } from "vitest";
 
 describe("calendar", () => {
   it("builds a 42-day grid starting on a Sunday", () => {

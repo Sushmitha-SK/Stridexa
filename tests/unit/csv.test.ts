@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { csvCell, taskRows, toCSV } from "@/lib/csv";
 import type { TaskDTO } from "@/lib/types";
+import { csvCell, taskRows, toCSV } from "@/lib/csv";
 
 describe("csv", () => {
     it("quotes commas, quotes and newlines", () => {
