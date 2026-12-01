@@ -3,6 +3,8 @@ import type { Priority } from "@/lib/constants";
 
 type View = "board" | "list" | "calendar";
 
+
+
 type UIState = {
     view: View;
     search: string;
@@ -11,6 +13,7 @@ type UIState = {
     label: string;
     selectedTaskId: string | null;
     newTaskOpen: boolean;
+    paletteOpen: boolean;
     setView: (v: View) => void;
     setSearch: (s: string) => void;
     setPriority: (p: Priority | "ALL") => void;
@@ -18,7 +21,9 @@ type UIState = {
     setLabel: (l: string) => void;
     selectTask: (id: string | null) => void;
     setNewTaskOpen: (o: boolean) => void;
+    setPaletteOpen: (o: boolean) => void;
     resetFilters: () => void;
+
 
 };
 
@@ -30,6 +35,7 @@ export const useUI = create<UIState>((set) => ({
     label: "ALL",
     selectedTaskId: null,
     newTaskOpen: false,
+    paletteOpen: false,
     setView: (view) => set({ view }),
     setSearch: (search) => set({ search }),
     setPriority: (priority) => set({ priority }),
@@ -37,5 +43,6 @@ export const useUI = create<UIState>((set) => ({
     setLabel: (label) => set({ label }),
     selectTask: (selectedTaskId) => set({ selectedTaskId }),
     setNewTaskOpen: (newTaskOpen) => set({ newTaskOpen }),
+    setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
     resetFilters: () => set({ search: "", priority: "ALL", assignee: "ALL", label: "ALL" }),
 }));

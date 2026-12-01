@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
+import { useUI } from "@/stores/ui.store";
 
 const ITEMS: { href: string; label: string; badge?: boolean }[] = [
     { href: "/dashboard", label: "Dashboard" },
@@ -21,6 +22,7 @@ export function Sidebar({
     unread: number;
 }) {
     const pathname = usePathname();
+    const setPaletteOpen = useUI((s) => s.setPaletteOpen);
 
     const link = (href: string, label: string, badge = 0) => {
         const active = href === "/projects" ? pathname === href : pathname.startsWith(href);
@@ -58,6 +60,14 @@ export function Sidebar({
                 afterSelectPersonalUrl="/dashboard"
                 afterCreateOrganizationUrl="/dashboard"
             />
+            <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                className="flex min-h-10 items-center justify-between rounded-lg border border-line px-3 text-sm text-muted hover:bg-accent-soft"
+            >
+                Search or jump to
+                <kbd className="rounded border border-line px-1 text-xs">Ctrl K</kbd>
+            </button>
             <nav aria-label="Main" className="flex gap-1 overflow-x-auto md:flex-col">
                 {ITEMS.map((i) => link(i.href, i.label, i.badge ? unread : 0))}
             </nav>
