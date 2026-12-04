@@ -6,7 +6,7 @@ STRIDEXA is a full-stack project management application designed to help teams o
 
 The project is being developed incrementally using a sprint-based workflow, with an emphasis on maintainable architecture, type safety, performance, accessibility, and reliable testing.
 
-## **Live demo:** [http://localhost:3000]
+**Live demo:** [https://stridexa-web.vercel.app/]
 
 ## Table of Contents
 
