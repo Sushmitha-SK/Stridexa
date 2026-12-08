@@ -93,7 +93,7 @@ export default async function Landing() {
               <h2 id="cta-title" className="font-display text-3xl font-semibold tracking-tight md:text-4xl">
                 Start in a personal workspace.
               </h2>
-              <p className="mt-3 text-lg opacity-90">
+              <p className="mt-3 text-lg">
                 Create a workspace, add a project, and invite your team from settings when you&apos;re
                 ready.
               </p>

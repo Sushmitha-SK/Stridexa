@@ -6,7 +6,7 @@ import { Command } from "cmdk";
 import { useUI } from "@/stores/ui.store";
 
 const group =
-    "text-xs text-muted [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5";
+    "text-xs text-muted [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 hover:text-ink";
 
 export function CommandPalette({ projects }: { projects: { key: string; name: string }[] }) {
     const router = useRouter();

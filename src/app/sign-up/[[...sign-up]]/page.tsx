@@ -25,9 +25,9 @@ export default function Page() {
                 </Link>
 
                 <div className="max-w-md">
-                    <h1 className="font-display text-5xl leading-[1.05] font-semibold tracking-tight text-balance text-ink motion-safe:animate-rise">
+                    <p className="font-display text-5xl leading-[1.05] font-semibold tracking-tight text-balance text-ink motion-safe:animate-rise">
                         Move work forward, together.
-                    </h1>
+                    </p>
                     <ul className="mt-8 space-y-4 text-lg motion-safe:animate-rise motion-safe:[animation-delay:120ms]">
                         {points.map((p) => (
                             <li key={p} className="flex items-start gap-3">
@@ -63,12 +63,13 @@ export default function Page() {
 
                 <div className="flex flex-1 items-center justify-center px-5 pb-12 sm:px-8">
                     <div className="w-full max-w-md motion-safe:animate-rise">
-                        <h2 className="font-display text-3xl font-semibold tracking-tight text-ink">
+                        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">
                             Create your workspace
-                        </h2>
+                        </h1>
                         <p className="mt-2 mb-6 text-muted">
                             Sign up to start planning your first project.
                         </p>
+
 
                         <SignUp
                             appearance={{
