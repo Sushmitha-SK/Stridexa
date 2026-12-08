@@ -1,30 +1,124 @@
 @import "tailwindcss";
 
-/* STRIDEXA design tokens: quiet neutrals, one indigo accent. */
+@theme {
+  --animate-rise: rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-rise-lg: rise-lg 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-drop: drop 500ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-glow: glow-in 1400ms ease-out both, glow-drift 16s ease-in-out 1400ms infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes rise-lg {
+    from {
+      opacity: 0;
+      transform: translateY(40px) scale(0.98);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-100%);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes glow-in {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes glow-drift {
+
+    0%,
+    100% {
+      transform: translateX(0) scale(1);
+    }
+
+    50% {
+      transform: translateX(3%) scale(1.06);
+    }
+  }
+
+  @keyframes reveal-scale {
+    from {
+      opacity: 0;
+      transform: translateY(32px) scale(0.97);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@utility reveal {
+  @supports (animation-timeline: view()) {
+    animation: rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 35%;
+  }
+}
+
+@utility reveal-scale {
+  @supports (animation-timeline: view()) {
+    animation: reveal-scale linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 45%;
+  }
+}
+
 :root {
   --bg: #f7f7f8;
+  /* --bg: #f8fafc; */
   --surface: #ffffff;
-  --line: #e4e4e7;
-  --ink: #18181b;
-  --muted: #52525b;
-  --accent: #4f46e5;
+  --line: #e2e8f0;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --accent: #2563eb;
   --accent-ink: #ffffff;
-  --accent-soft: #eef2ff;
+  --accent-soft: #eff6ff;
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f0f12;
-    --surface: #18181b;
-    --line: #2e2e35;
-    --ink: #f4f4f5;
-    --muted: #a1a1aa;
-    --accent: #818cf8;
-    --accent-ink: #0f0f12;
-    --accent-soft: #23233a;
+    --bg: #0b1120;
+    --surface: #0f172a;
+    --line: #1e293b;
+    --ink: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #60a5fa;
+    --accent-ink: #0b1120;
+    --accent-soft: #172554;
   }
 }
+
 
 @theme inline {
   --color-bg: var(--bg);
@@ -36,6 +130,7 @@
   --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage, var(--font-inter)), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
@@ -44,7 +139,6 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Visible keyboard focus everywhere (an accessibility choice TaskFlow makes) */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -60,7 +154,6 @@ body {
   }
 }
 
-/* Native <dialog> reset so Tailwind classes fully control layout */
 dialog {
   color: var(--ink);
   background: var(--surface);
@@ -69,3 +162,26 @@ dialog {
 dialog::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@keyframes arrive {
+  from {
+    transform: translateX(-14px);
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+
+  to {
+    transform: translateX(0);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.card-arrive {
+  animation: arrive 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
