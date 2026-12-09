@@ -73,7 +73,7 @@ export default function Page() {
                         <SignIn
                             appearance={{
                                 variables: {
-                                    colorPrimary: "var(--accent)",
+                                    colorPrimary: "var(--ink)",
                                     colorBackground: "var(--surface)",
                                     colorForeground: "var(--ink)",
                                     colorMutedForeground: "var(--muted)",

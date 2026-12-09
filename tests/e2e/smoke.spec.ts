@@ -8,7 +8,10 @@ test("landing page explains the product and links to sign in", async ({ page }) 
 });
 
 test("landing page has no detectable accessibility violations", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });

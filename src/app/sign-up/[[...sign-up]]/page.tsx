@@ -74,7 +74,7 @@ export default function Page() {
                         <SignUp
                             appearance={{
                                 variables: {
-                                    colorPrimary: "var(--accent)",
+                                    colorPrimary: "var(--ink)",
                                     colorBackground: "var(--surface)",
                                     colorForeground: "var(--ink)",
                                     colorMutedForeground: "var(--muted)",

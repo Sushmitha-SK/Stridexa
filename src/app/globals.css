@@ -95,11 +95,11 @@
 
 :root {
   --bg: #f7f7f8;
-  /* --bg: #f8fafc; */
   --surface: #ffffff;
   --line: #e2e8f0;
   --ink: #0f172a;
-  --muted: #64748b;
+  /* --muted: #64748b; */
+  --muted: #5b6b82;
   --accent: #2563eb;
   --accent-ink: #ffffff;
   --accent-soft: #eff6ff;
@@ -184,4 +184,3 @@ dialog::backdrop {
 .card-arrive {
   animation: arrive 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-
