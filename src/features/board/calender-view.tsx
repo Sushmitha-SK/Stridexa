@@ -104,7 +104,7 @@ export function CalendarView({ tasks }: { tasks: TaskDTO[] }) {
                                                                 isOverdue(t.dueDate, t.status)
                                                                     ? "bg-red-100 font-semibold text-red-800 dark:bg-red-950 dark:text-red-200"
                                                                     : t.status === "DONE"
-                                                                        ? "bg-accent-soft text-muted line-through"
+                                                                        ? "bg-accent-soft text-ink/70 line-through"
                                                                         : "bg-accent-soft",
                                                             )}
                                                         >
