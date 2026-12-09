@@ -282,7 +282,7 @@ export function ProjectView({
             onClick={() => ui.setView(v)}
             className={cn(
                 "min-h-11 rounded-lg px-3 text-sm",
-                ui.view === v ? "bg-accent-soft font-semibold text-ink" : "text-muted hover:bg-accent-soft",
+                ui.view === v ? "bg-accent-soft font-semibold text-ink" : "text-muted hover:bg-accent-soft hover:text-ink",
             )}
         >
             {label}
